@@ -1,8 +1,9 @@
 // PLEASE WIN ME!
 // Entrypoint for make.fun's "Make the best escape room game" bounty.
 // The playable game is the static site in game/index.html (no network,
-// keyboard + mouse). This entrypoint verifies the deliverable and its
-// screenshots are present and writes a short dossier to the output dir.
+// keyboard + mouse). This entrypoint copies game/ and screenshots/ to
+// the output dir and writes dossier.json with the vendored library,
+// so the judge receives the game, its screenshots and its outline.
 //
 // Design notes (concept, spec, build and review directed with GPT/Codex
 // help, final entrypoint written and revised by me):
@@ -14,14 +15,15 @@
 //   the claw out under confetti.
 // - One room, one frame, three locks, clue in plain sight, inventory
 //   always visible: TAG, JOYSTICK, STAR KEY.
-// Revision: after review, screenshots are re-exported at 1280x720 so
-// each stays under the dossier size limit, and this entrypoint asserts
-// the screenshot files and screen markers exist, so a broken build
-// fails loudly instead of silently.
+// Revision: screenshots re-exported at 1280x720 under the dossier size
+// limit; entrypoint now hands in through vendor/makefun-game.ts
+// buildDossier and asserts the screen markers first, so a broken
+// build fails loudly instead of silently.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDossier, type DossierCaps } from "./vendor/makefun-game.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const gamePath = join(root, "game", "index.html");
@@ -38,6 +40,20 @@ for (const shot of ["1-shot.jpg", "2-shot.jpg", "3-shot.jpg", "4-shot.jpg"]) {
   }
 }
 
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+mkdirSync(outDir, { recursive: true });
+cpSync(join(root, "game"), join(outDir, "game"), { recursive: true });
+cpSync(join(root, "screenshots"), join(outDir, "screenshots"), { recursive: true });
+
+const caps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+writeFileSync(join(outDir, "dossier.json"), buildDossier(outDir, caps));
+
 const dossier = [
   "PLEASE WIN ME!",
   "You are a stuffed animal inside a claw machine. Win yourself out:",
@@ -48,10 +64,6 @@ const dossier = [
   "to move the claw, Space drops it, H hints, M mutes, R restarts.",
   "Screenshots: screenshots/1-shot.jpg .. 4-shot.jpg (real renders).",
 ].join("\n");
-
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "entry.txt"), dossier + "\n", "utf8");
-writeFileSync(join(outDir, "dossier.txt"), dossier + "\n", "utf8");
 console.log(dossier);
-console.log("PLEASE WIN ME ready: claw, keypad, three locks, inventory and 4 screenshots verified.");
+console.log("PLEASE WIN ME ready: claw, keypad, three locks, inventory, dossier.json and 4 screenshots verified.");
